@@ -12,8 +12,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.widget.*
 import android.text.InputType
-import android.webkit.ProxyConfig
-import android.webkit.ProxyController
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import java.util.concurrent.Executor
 
 class MainActivity : Activity() {
