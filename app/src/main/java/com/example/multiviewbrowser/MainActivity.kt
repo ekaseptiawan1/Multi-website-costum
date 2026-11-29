@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
-import android.view.Gravity
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
@@ -26,6 +25,67 @@ class MainActivity : Activity() {
     private lateinit var countInput: EditText
     private lateinit var proxyInput: EditText
     private lateinit var status: TextView
+
+    // Attempts to start visible HTML5 video and click clearly-labelled Play controls.
+    // It deliberately avoids clicking arbitrary page elements.
+    private val autoPlayScript = """
+        (function() {
+          if (window.__mvbAutoPlayTimer) clearInterval(window.__mvbAutoPlayTimer);
+          var attempts = 0;
+          function visible(el) {
+            if (!el) return false;
+            var r = el.getBoundingClientRect();
+            var s = window.getComputedStyle(el);
+            return r.width > 0 && r.height > 0 && s.display !== 'none' &&
+                   s.visibility !== 'hidden' && Number(s.opacity) > 0;
+          }
+          function startVideo() {
+            var started = false;
+            document.querySelectorAll('video').forEach(function(v) {
+              if (v.paused && v.readyState >= 1) {
+                var p = v.play();
+                if (p && p.then) p.then(function(){})
+                  .catch(function(){});
+                started = true;
+              } else if (!v.paused) {
+                started = true;
+              }
+            });
+            var selectors = [
+              'button[aria-label*="play" i]',
+              '[role="button"][aria-label*="play" i]',
+              'button[title*="play" i]',
+              '[role="button"][title*="play" i]',
+              '[data-testid*="play" i]'
+            ];
+            for (var i = 0; i < selectors.length; i++) {
+              var controls = document.querySelectorAll(selectors[i]);
+              for (var j = 0; j < controls.length; j++) {
+                var el = controls[j];
+                var label = ((el.getAttribute('aria-label') || '') + ' ' +
+                             (el.getAttribute('title') || '') + ' ' +
+                             (el.getAttribute('data-testid') || '')).toLowerCase();
+                if (visible(el) && label.indexOf('pause') === -1) {
+                  el.click();
+                  started = true;
+                  break;
+                }
+              }
+              if (started) break;
+            }
+            return started;
+          }
+          window.__mvbAutoPlayTimer = setInterval(function() {
+            attempts++;
+            startVideo();
+            if (attempts >= 20) {
+              clearInterval(window.__mvbAutoPlayTimer);
+              window.__mvbAutoPlayTimer = null;
+            }
+          }, 1000);
+          startVideo();
+        })();
+    """.trimIndent()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,7 +157,7 @@ class MainActivity : Activity() {
         root.addView(button("Terapkan proxy untuk semua view") { applyProxy() },
             LinearLayout.LayoutParams(-1, dp(44)))
         status = TextView(this).apply {
-            text = "Proxy belum diatur. Semua view memakai koneksi perangkat."
+            text = "Deteksi Play otomatis aktif. Proxy belum diatur."
             textSize = 12f; setTextColor(Color.DKGRAY); setPadding(2, dp(4), 2, dp(6))
         }
         root.addView(status)
@@ -136,7 +196,14 @@ class MainActivity : Activity() {
             web.settings.domStorageEnabled = true
             web.settings.loadsImagesAutomatically = true
             web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            web.webViewClient = WebViewClient()
+            // Allow HTML5 video playback attempts without a second gesture.
+            web.settings.mediaPlaybackRequiresUserGesture = false
+            web.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    view?.evaluateJavascript(autoPlayScript, null)
+                }
+            }
             web.webChromeClient = WebChromeClient()
             web.loadUrl(normalizeUrl(urlInput.text.toString().ifBlank { "https://example.com" }))
             browsers.add(web)
