@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         EditText(this).apply {
             this.hint = hint
             inputType = type
-            singleLine = true
+            setSingleLine(true)
             setTextColor(Color.rgb(15, 23, 42))
             setHintTextColor(Color.GRAY)
             setPadding(dp(10), 0, dp(10), 0)
